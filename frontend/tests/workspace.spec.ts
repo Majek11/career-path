@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import path from "node:path";
 const local = process.env.LOCAL_JAR;
+const baseURL = process.env.E2E_BASE_URL || `http://127.0.0.1:${process.env.E2E_PORT || "3000"}`;
 let service: ChildProcess | undefined;
 async function ready() {
   if (local)
@@ -15,15 +16,19 @@ async function ready() {
   await expect
     .poll(
       async () =>
-        fetch("http://127.0.0.1:3000/api/csrf")
+        fetch(`${baseURL}/api/csrf`)
           .then((r) => r.status)
           .catch(() => 0),
       { timeout: 60000 },
     )
     .toBe(200);
 }
-test.afterAll(() => {
-  service?.kill();
+test.afterAll(async () => {
+  if (service && service.exitCode === null) {
+    const ended = once(service, "exit");
+    service.kill();
+    await ended;
+  }
 });
 const pass = "sample-pass-012345";
 async function join(p: Page) {
@@ -68,14 +73,15 @@ test("private workspaces survive API restart", async ({ page, browser }) => {
   await page.getByText("+ Add contact").click();
   const url = page.url();
   await page.getByLabel("Full name").fill("Sample Person");
-  await page.getByLabel("Source").fill("Manual");
+  await page.getByRole("textbox", { name: "Source *" }).fill("Manual");
+  await page.getByLabel("Contact role").selectOption("ENGINEERING_MANAGER");
   await page.getByLabel("Work email").fill("person@example.com");
   await page.getByText("Save contact").click();
   await expect(page.getByText("Sample Person")).toBeVisible();
   await page.getByText("Archive company").click();
   await page.getByText("Restore company").click();
   await expect(page.getByText("Archive company")).toBeVisible();
-  const other = await browser.newPage({ baseURL: "http://127.0.0.1:3000" });
+  const other = await browser.newPage({ baseURL });
   await join(other);
   const route = "/api" + new URL(url).pathname;
   const csrf = (await (await other.request.get("/api/csrf")).json()).token;
@@ -102,7 +108,7 @@ test("private workspaces survive API restart", async ({ page, browser }) => {
   await expect(other.getByText("No contacts saved.")).toBeVisible();
   await other.getByText("+ Add contact").click();
   await other.getByLabel("Full name").fill("Second Contact");
-  await other.getByLabel("Source").fill("Manual");
+  await other.getByRole("textbox", { name: "Source *" }).fill("Manual");
   await other.getByLabel("Do not contact").check();
   await other.getByText("Save contact").click();
   await expect(other.getByText("Second Contact")).toBeVisible();
@@ -132,6 +138,56 @@ test("private workspaces survive API restart", async ({ page, browser }) => {
   expect(
     (await other.request.get("/api" + new URL(job).pathname)).status(),
   ).toBe(404);
+  await page.getByRole("link", { name: "Contacts", exact: true }).click();
+  await page.getByLabel("Filter role").selectOption("ENGINEERING_MANAGER");
+  await page.getByText("New outreach").click();
+  await page
+    .getByLabel("Opportunity or application")
+    .selectOption({ label: "Developer · INTERVIEWING" });
+  await page.getByLabel("Template").selectOption("OPPORTUNITY");
+  await page
+    .getByLabel("Personalization to include")
+    .fill("I enjoy building developer tools.");
+  await page.getByText("Generate draft").click();
+  await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
+  const conversation = page.url();
+  const conversationApi = "/api" + new URL(conversation).pathname;
+  expect((await other.request.get(conversationApi)).status()).toBe(404);
+  expect(
+    (
+      await other.request.post(conversationApi, {
+        headers: { "X-CSRF-TOKEN": csrf, "X-Version": "1" },
+        data: { action: "APPROVE" },
+      })
+    ).status(),
+  ).toBe(404);
+  await page
+    .getByLabel("Subject", { exact: true })
+    .fill("Developer opportunity");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByText("Approve draft").click();
+  const download = page.waitForEvent("download", { timeout: 10000 });
+  await page.getByText("Export text").click();
+  expect((await download).suggestedFilename()).toBe("outreach.txt");
+  await expect(
+    page.getByText("NOT CONTACTED · EXPORTED", { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Next follow-up date").fill("2030-02-03");
+  await page.getByText("Record external contact").click();
+  await expect(
+    page.getByText("CONTACTED · EXPORTED", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: /Follow up · 2030-02-03/ }).click();
+  await page.getByText("Draft follow-up after no response").click();
+  await expect(page.getByLabel("Subject", { exact: true })).toHaveValue(
+    "Following up on my note",
+  );
+  await page.getByLabel("Response notes").fill("Asked about availability.");
+  await page.getByText("Record reply").click();
+  await expect(
+    page.getByText("REPLIED · DISCARDED", { exact: true }),
+  ).toBeVisible();
   await other.close();
   if (service) {
     const ended = once(service, "exit");
@@ -150,6 +206,12 @@ test("private workspaces survive API restart", async ({ page, browser }) => {
   await expect(page.getByText(/APPLIED → INTERVIEWING/)).toBeVisible();
   await expect(page.getByLabel("Sample Person")).toBeChecked();
   await expect(page.getByLabel("Next action")).toHaveValue("Prepare examples");
+  await page.goto(conversation);
+  await expect(
+    page.getByText("REPLIED · DISCARDED", { exact: true }),
+  ).toBeVisible();
+  await page.locator("summary").filter({ hasText: "REPLIED" }).click();
+  await expect(page.getByText("Asked about availability.")).toBeVisible();
   await page.goto(url);
   await expect(page.getByText("Sample Person")).toBeVisible();
   await expect(page.getByText("Archive company")).toBeVisible();

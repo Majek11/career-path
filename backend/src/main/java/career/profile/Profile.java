@@ -1,7 +1,7 @@
 package career.profile;
 
 import career.identity.Identity;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
@@ -75,7 +75,7 @@ public class Profile {
         ) throw new IllegalArgumentException();
       }
     var data = json.valueToTree(bio);
-    ((com.fasterxml.jackson.databind.node.ObjectNode) data).remove(
+    ((tools.jackson.databind.node.ObjectNode) data).remove(
       "experience"
     );
     if (
@@ -120,7 +120,7 @@ public class Profile {
       String.class,
       owner
     );
-    var result = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(
+    var result = (tools.jackson.databind.node.ObjectNode) json.readTree(
       body
     );
     result.set(

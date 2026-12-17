@@ -2,7 +2,7 @@ package career.discovery;
 
 import career.Revision;
 import career.identity.Identity;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
@@ -44,13 +44,7 @@ public class Jobs {
     return db
       .queryForList(sql, String.class, args)
       .stream()
-      .map(s -> {
-        try {
-          return json.readTree(s);
-        } catch (java.io.IOException e) {
-          throw new IllegalStateException();
-        }
-      })
+      .map(json::readTree)
       .toList();
   }
 

@@ -30,9 +30,13 @@ export async function api(
           400:
             path === "accept"
               ? "Check invitation, email and password. Invitations expire after 24 hours."
-              : "Check your entries, dates, links and currency.",
+              : path.includes("outreach")
+                ? "Check the channel, recipient, draft and associated opportunity."
+                : path.includes("retire")
+                  ? "Check your password and confirmation."
+                  : "Check your entries, dates, links and currency.",
           401: "Invalid email or password.",
-          403: "Session expired. Refresh and retry.",
+          403: "Action blocked. Check contact preferences or refresh your session.",
           404: "Record unavailable.",
           409: "Already saved or conflicting details. Check archived records.",
           412: "This record changed. Reload before editing.",

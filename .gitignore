@@ -25,6 +25,9 @@ node_modules/
 **/responses/
 **/local/
 **/*.dump
+**/*.enc
+**/*.backup
+**/*deletion-ledger*
 **/*.csv
 **/*.har
 **/*.p12

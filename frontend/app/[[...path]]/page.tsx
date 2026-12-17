@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Directory, Threads, Conversation, Retire, Start } from "../outreach";
 import { api } from "../api";
 import { JobPage, Board, Overview, Pager } from "../jobs";
 import { Form, statuses, type Data } from "../forms";
@@ -9,6 +10,8 @@ import { Form, statuses, type Data } from "../forms";
 const menu: Record<string, string> = {
   "/": "Overview",
   "/companies": "Companies",
+  "/contacts": "Contacts",
+  "/outreach": "Outreach",
   "/discover": "Discover",
   "/applications": "Applications",
   "/profile": "Profile",
@@ -149,7 +152,9 @@ function Workspace({ path }: { path: string }) {
           ? "Save a company"
           : /^\/jobs\/[a-f0-9-]{36}$/.test(path)
             ? "Opportunity"
-            : "Page unavailable");
+            : /^\/outreach\/[a-f0-9-]{36}$/.test(path)
+              ? "Conversation"
+              : "Page unavailable");
   return (
     <div className="shell">
       <aside>
@@ -189,6 +194,12 @@ function Workspace({ path }: { path: string }) {
         </header>
         {error && <p role="alert">{error}</p>}
         <div role="status">{notice}</div>
+        {path === "/contacts" && <Directory />}
+        {path === "/outreach" && <Threads />}
+        {/^\/outreach\/[a-f0-9-]{36}$/.test(path) && (
+          <Conversation endpoint={endpoint} />
+        )}
+
         {(/^\/jobs\/[a-f0-9-]{36}$/.test(path) ||
           path === "/discover" ||
           path === "/applications") && <JobPage path={path} />}
@@ -214,6 +225,7 @@ function Workspace({ path }: { path: string }) {
             ) : (
               <p>Looking for {preferences.titles}</p>
             )}
+            <Threads due />
             <Overview />
             <h2>Recently updated</h2>
           </>
@@ -321,6 +333,7 @@ function Workspace({ path }: { path: string }) {
               Private beta · Session expires after 30 minutes of inactivity.
             </p>
             <Link href="/profile">Manage professional details</Link>
+            <Retire />
           </section>
         )}
         {(detail || path === "/companies/new") && (
@@ -403,6 +416,18 @@ function Workspace({ path }: { path: string }) {
                   <article key={String(c.id)}>
                     <h3>{c.name}</h3>
                     {c.title} · {c.email} · {c.verification}
+                    <em>
+                      {String(c.role).replaceAll("_", " ")} · {c.provenance} ·{" "}
+                      {c.source}
+                    </em>
+                    {!c.blocked && (
+                      <Start
+                        company={endpoint.split("/")[1]}
+                        contact={String(c.id)}
+                        preference={String(c.preference)}
+                        invalid={c.verification === "INVALID"}
+                      />
+                    )}
                     {c.blocked ? " · Do not contact" : ""}
                     <p>{c.notes}</p>
                     <button className="quiet" onClick={() => edit(c)}>
@@ -412,7 +437,11 @@ function Workspace({ path }: { path: string }) {
                       className="quiet"
                       onClick={() =>
                         action(async () => {
-                          if (confirm("Remove this contact permanently?")) {
+                          if (
+                            confirm(
+                              "Remove this contact? Conversation history and suppression records will remain.",
+                            )
+                          ) {
                             await api(
                               endpoint + "/contacts/" + c.id,
                               "DELETE",

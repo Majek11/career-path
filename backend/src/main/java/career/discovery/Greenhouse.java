@@ -1,7 +1,9 @@
 package career.discovery;
 
-import com.fasterxml.jackson.core.*;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.core.*;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.databind.*;
+import tools.jackson.databind.json.JsonMapper;
 import java.io.*;
 import java.net.*;
 import java.net.http.*;
@@ -19,7 +21,7 @@ final class Greenhouse implements JobDiscoveryProvider {
   record Reply(int status, InputStream body) {}
 
   private final Transport transport;
-  private static final ObjectMapper JSON = new ObjectMapper(
+  private static final JsonMapper JSON = JsonMapper.builder(
     JsonFactory.builder()
       .streamReadConstraints(
         StreamReadConstraints.builder()
@@ -29,7 +31,7 @@ final class Greenhouse implements JobDiscoveryProvider {
       )
       .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
       .build()
-  ).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+  ).build();
 
   // Deliberately no networking transport or configuration switch.
   Greenhouse() {
@@ -121,7 +123,7 @@ final class Greenhouse implements JobDiscoveryProvider {
       }
     } catch (HttpTimeoutException e) {
       throw new Failure(Reason.TIMEOUT);
-    } catch (JsonProcessingException | IllegalArgumentException e) {
+    } catch (JacksonException | IllegalArgumentException e) {
       throw new Failure(Reason.MALFORMED);
     } catch (IOException e) {
       throw new Failure(Reason.UNAVAILABLE);

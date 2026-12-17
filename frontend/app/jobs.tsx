@@ -60,7 +60,7 @@ type Detail = {
     follow_up: string;
   };
 };
-function useRecord<T>(path: string): { data?: T; error?: string } {
+export function useRecord<T>(path: string): { data?: T; error?: string } {
   const [state, set] = useState<{ key: string; data?: T; error?: string }>();
   useEffect(() => {
     let active = true;
@@ -77,7 +77,7 @@ function useRecord<T>(path: string): { data?: T; error?: string } {
   }, [path]);
   return state?.key === path ? state : {};
 }
-function Pending({ error }: { error?: string }) {
+export function Pending({ error }: { error?: string }) {
   return <p role={error ? "alert" : "status"}>{error || "Loading…"}</p>;
 }
 export function Pager({

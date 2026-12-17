@@ -2,7 +2,7 @@ package career.discovery;
 
 import career.Revision;
 import career.identity.Identity;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.security.Principal;
 import java.util.*;
 import org.springframework.http.HttpStatus;

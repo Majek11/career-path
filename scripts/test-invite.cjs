@@ -5,7 +5,7 @@ const db = new Client({
   port: 55439,
   user: "career",
   database: "postgres",
-  password: process.env.MIGRATION_PASSWORD || process.env.DB_PASSWORD,
+  password: require("fs").readFileSync("../build/pw","utf8").trim(),
 });
 const token = crypto.randomBytes(32).toString("hex");
 db.connect()

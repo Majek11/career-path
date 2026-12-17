@@ -14,10 +14,23 @@ async function run() {
   const query = async (sql, values = []) =>
     (await client.query(sql, values)).rows;
   const rows =
-    await query(`select c.owner,a.job from applications a join companies c on c.id=a.company
+    await query(`select c.owner,a.job,v.id as conversation from applications a join conversations v on v.job=a.job and v.status='REPLIED' join companies c on c.id=a.company
  join application_contacts ac on ac.job=a.job where stage='INTERVIEWING' and action='Prepare examples'`);
   assert.ok(rows.length);
-  const { owner, job } = rows[0];
+  const { owner, job, conversation } = rows[0];
+  const events = await query(
+    "select snapshot->>'event' as event from outreach_history where conversation=$1 order by version",
+    [conversation],
+  );
+  for (const type of [
+    "CREATE",
+    "APPROVE",
+    "EXPORT",
+    "CONTACTED",
+    "FOLLOW_UP",
+    "REPLIED",
+  ])
+    assert.ok(events.some((e) => e.event === type));
   assert.equal(
     (await query("select * from transitions where job=$1", [job])).length,
     3,
@@ -37,9 +50,17 @@ async function run() {
     (await query("select * from transitions where job=$1", [job])).length,
     0,
   );
+  assert.equal(
+    (
+      await query("select 1 from outreach_history where conversation=$1", [
+        conversation,
+      ])
+    ).length,
+    0,
+  );
   await client.query("rollback");
   console.log(
-    "Restored application, contact link, three transitions and deletion rollback verified",
+    "Restored outreach, application, contact link, three transitions and deletion rollback verified",
   );
 }
 run()

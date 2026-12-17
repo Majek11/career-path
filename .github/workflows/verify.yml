@@ -25,6 +25,10 @@ jobs:
           javac -cp gson.jar -d build probe/*.java
           java -cp build:gson.jar ProbeTest
       - run: cd backend && sh mvnw -B -ntp verify
+      - name: Scan packaged Java runtime dependencies
+        run: node scripts/audit-runtime.mjs
+      - name: Backup encryption checks
+        run: node --test scripts/backup-crypto.test.mjs
       - working-directory: frontend
         run: |
           npm ci
@@ -35,8 +39,14 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Browser and restart
         run: |
-          echo "DB_PASSWORD=$(openssl rand -hex 32)" > .env
+          echo "DB_BOOTSTRAP_PASSWORD=$(openssl rand -hex 32)" > .env
+          echo "MIGRATION_PASSWORD=$(openssl rand -hex 32)" >> .env
           echo "RUNTIME_PASSWORD=$(openssl rand -hex 32)" >> .env
+          echo "SUPPRESSION_HMAC_KEY=$(openssl rand -hex 32)" >> .env
+          echo "SUPPRESSION_KEY_VERSION=1" >> .env
+          echo "ACCOUNT_RETIRE_KEY=$(openssl rand -hex 32)" >> .env
+          echo "BACKUP_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env
+          echo "ACCOUNT_RETIRE_KEY_VERSION=1" >> .env
           echo SECURE_COOKIE=false >> .env
           docker compose up -d --build
           cd frontend && npm run e2e

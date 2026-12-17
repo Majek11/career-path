@@ -5,6 +5,7 @@ import jakarta.servlet.http.*;
 import java.io.IOException;
 import java.util.*;
 import org.springframework.context.annotation.*;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.password.*;
 import org.springframework.security.web.SecurityFilterChain;
@@ -27,19 +28,29 @@ class Security {
     return http
       .authorizeHttpRequests(a ->
         a
-          .requestMatchers("/api/csrf", "/api/accept", "/api/login", "/error")
+          .requestMatchers("/api/csrf", "/api/accept", "/api/login", "/actuator/health", "/actuator/health/**", "/error")
           .permitAll()
           .anyRequest()
           .authenticated()
       )
       .requestCache(c -> c.disable())
+      .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
       .exceptionHandling(e ->
         e.authenticationEntryPoint((q, r, x) -> r.setStatus(401))
       )
       .formLogin(f ->
         f
+          .withObjectPostProcessor(new ObjectPostProcessor<UsernamePasswordAuthenticationFilter>() {
+            public UsernamePasswordAuthenticationFilter postProcess(UsernamePasswordAuthenticationFilter filter) {
+              filter.setSessionAuthenticationStrategy(new org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy());
+              return filter;
+            }
+          })
           .loginProcessingUrl("/api/login")
-          .successHandler((q, r, a) -> r.setStatus(204))
+          .successHandler((q, r, a) -> {
+            if (q.getSession(false) != null) q.changeSessionId();
+            r.setStatus(204);
+          })
           .failureHandler((q, r, x) -> r.setStatus(401))
       )
       .logout(l ->
@@ -73,9 +84,13 @@ class Security {
       if (
         !peer.equals(trusted) ||
         ip == null ||
-        !ip.matches("[a-fA-F0-9:.]{3,45}")
+        !ip.matches("[a-fA-F0-9:.]{3,45}") ||
+        (!ip.contains(":") && !ip.matches("[0-9]+([.][0-9]+){3}")) ||
+        java.util.Collections.list(q.getHeaders("X-Real-IP")).size() != 1
       ) return peer;
       try {
+        if (!ip.contains(":")) for (String octet : ip.split("[.]"))
+          if (octet.length() > 3 || Integer.parseInt(octet) > 255) return peer;
         return java.net.InetAddress.getByName(ip).getHostAddress();
       } catch (java.net.UnknownHostException invalid) {
         return peer;
@@ -102,7 +117,9 @@ class Security {
     ) throws IOException, ServletException {
       if (
         q.getMethod().equals("POST") &&
-        Set.of("/api/login", "/api/accept").contains(q.getServletPath()) &&
+        Set.of("/api/login", "/api/accept", "/api/account/retire").contains(
+          q.getServletPath()
+        ) &&
         !allowed(source(q), System.currentTimeMillis() / 60000)
       ) {
         r.setStatus(429);

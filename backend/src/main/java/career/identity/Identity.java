@@ -22,6 +22,10 @@ public class Identity implements UserDetailsService {
 
   final JdbcClient db;
   final PasswordEncoder encoder;
+  @org.springframework.beans.factory.annotation.Value("${ACCOUNT_RETIRE_KEY}")
+  String actionKey;
+  @org.springframework.beans.factory.annotation.Value("${ACCOUNT_RETIRE_KEY_VERSION:1}")
+  int actionKeyVersion;
 
   public Identity(JdbcClient db, PasswordEncoder encoder) {
     this.db = db;
@@ -83,6 +87,51 @@ public class Identity implements UserDetailsService {
         .params(email, hash)
         .update() != 1
     ) throw new IllegalArgumentException();
+  }
+
+  record Closure(
+    @NotBlank @Size(max = 128) String password,
+    @NotNull @Pattern(regexp = "DELETE|DEACTIVATE") String confirmation
+  ) {}
+
+  @PostMapping("/account/retire")
+  @Transactional
+  public void retire(
+    Principal p,
+    @Valid @RequestBody Closure input,
+    jakarta.servlet.http.HttpServletRequest request,
+    jakarta.servlet.http.HttpServletResponse response
+  ) {
+    UUID id = owner(p);
+    var hash = db
+      .sql("select password_hash from accounts where id=? and active")
+      .param(id)
+      .query(String.class)
+      .optional();
+    if (
+      hash.isEmpty() || !encoder.matches(input.password, hash.get())
+    ) throw new IllegalArgumentException();
+    boolean erase=input.confirmation.equals("DELETE");
+    long expires=java.time.Instant.now().getEpochSecond()+60;
+    UUID nonce=UUID.randomUUID();
+    String payload=actionKeyVersion+"|"+id+"|"+erase+"|"+expires+"|"+nonce;
+    byte[] signature;
+    try {
+      var mac=javax.crypto.Mac.getInstance("HmacSHA256");
+      mac.init(new javax.crypto.spec.SecretKeySpec(java.util.HexFormat.of().parseHex(actionKey),"HmacSHA256"));
+      signature=mac.doFinal(payload.getBytes(UTF_8));
+    } catch (java.security.GeneralSecurityException | IllegalArgumentException e) {
+      throw new IllegalStateException("Account action authorization unavailable");
+    }
+    db.sql("select retire_account(?,?,?,?,?,?)")
+      .params(id, erase, (short)actionKeyVersion, expires, nonce, signature)
+      .query((r, i) -> true)
+      .single();
+    new org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler().logout(
+      request,
+      response,
+      (org.springframework.security.core.Authentication) p
+    );
   }
 
   @GetMapping("/me")

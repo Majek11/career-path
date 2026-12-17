@@ -1,6 +1,6 @@
 // Submit only public Maven coordinates, never local paths, code or credentials.
 import { execFileSync } from "node:child_process";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 import { homedir } from "node:os";
 import { readdirSync } from "node:fs";
 const names = execFileSync(
@@ -12,11 +12,15 @@ const names = execFileSync(
   .filter((x) => /^BOOT-INF\/lib\/.*\.jar$/.test(x))
   .map((x) => x.slice(13));
 const queries = [];
-for (const path of readdirSync(join(homedir(), ".m2", "repository"), {
+const resolved = new Set();
+const repository = process.env.MAVEN_REPOSITORY || join(homedir(), ".m2", "repository");
+for (const path of readdirSync(repository, {
   recursive: true,
 })) {
-  const parts = path.split(sep);
-  if (!names.includes(parts.pop())) continue;
+  const parts = path.split(/[\\/]/);
+  const filename = parts.pop();
+  if (!names.includes(filename)) continue;
+  resolved.add(filename);
   const version = parts.pop(),
     artifact = parts.pop(),
     group = parts.join(".");
@@ -42,9 +46,14 @@ for (const jar of names) {
       },
       version: tools[1],
     });
+  if (tools) resolved.add(jar);
 }
-console.log(queries.length, "coordinates for", names.length, "packaged jars");
-if (!queries.length || queries.length !== names.length) process.exit(1);
+console.log(queries.length, "coordinates covering", names.length, "packaged jars");
+const unresolved = names.filter((name) => !resolved.has(name));
+if (unresolved.length) {
+  console.error("Unresolved packaged artifacts:", unresolved.join(", "));
+  process.exit(1);
+}
 try {
   const response = await fetch("https://api.osv.dev/v1/querybatch", {
     method: "POST",

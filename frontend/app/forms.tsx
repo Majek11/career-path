@@ -8,6 +8,16 @@ export const statuses = [
   "NOT_INTERESTED",
   "ARCHIVED",
 ];
+export const roles = [
+  "OTHER",
+  "RECRUITER",
+  "TALENT_ACQUISITION",
+  "HUMAN_RESOURCES",
+  "ENGINEERING_MANAGER",
+  "TECHNICAL_LEAD",
+  "HEAD_OF_ENGINEERING",
+  "CTO",
+];
 export const fields: Record<string, Field[]> = {
   job: [
     ["title", "Job title"],
@@ -79,6 +89,10 @@ export const fields: Record<string, Field[]> = {
   contact: [
     ["name", "Full name"],
     ["title", "Professional title"],
+    ["role", "Contact role", "select", roles],
+    ["relevance", "Why this contact?", "textarea"],
+    ["evidence", "Evidence URL", "url"],
+    ["observed", "Last observed", "date"],
     ["linkedin", "LinkedIn profile URL", "url"],
     ["email", "Work email", "email"],
     ["source", "Source"],
@@ -128,7 +142,7 @@ function controls(kind: string, value: Data, prefix = "") {
             ))}
           </select>
         ) : type === "textarea" ? (
-          <textarea {...props} maxLength={4000} />
+          <textarea {...props} maxLength={key === "relevance" ? 1000 : 4000} />
         ) : type === "checkbox" ? (
           <input
             type="checkbox"
@@ -225,6 +239,12 @@ export function Form({
       }}
     >
       <div className="grid">{controls(kind, value)}</div>
+      {kind === "contact" && (
+        <p>
+          Work addresses are unverified. Do not contact is permanent for
+          matching identifiers in this account, even after removing a contact.
+        </p>
+      )}
       {kind === "profile" && (
         <>
           <h2>Employment</h2>

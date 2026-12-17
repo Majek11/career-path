@@ -22,11 +22,26 @@ public class Contacts {
     this.db = db;
   }
 
+  enum Role {
+    RECRUITER,
+    TALENT_ACQUISITION,
+    HUMAN_RESOURCES,
+    ENGINEERING_MANAGER,
+    TECHNICAL_LEAD,
+    HEAD_OF_ENGINEERING,
+    CTO,
+    OTHER,
+  }
+
   record Contact(
+    Role role,
+    @Size(max = 1000) String relevance,
+    @Size(max = 1000) String evidence,
+    @PastOrPresent java.time.LocalDate observed,
     @NotBlank @Size(max = 150) String name,
     @Size(max = 150) String title,
     @Size(max = 500)
-    @Pattern(regexp = "https://(www[.])?linkedin[.]com/in/[A-Za-z0-9_%.-]+/?")
+    @Pattern(regexp = "https://(www[.])?linkedin[.]com/in/[A-Za-z0-9_.-]+/?")
     String linkedin,
     @Email @Size(max = 254) String email,
     @NotBlank @Size(max = 150) String source,
@@ -34,7 +49,19 @@ public class Contacts {
     @NotNull @Pattern(regexp = "UNKNOWN|EMAIL|LINKEDIN") String preference,
     @NotNull Boolean blocked,
     @Size(max = 4000) String notes
-  ) {}
+  ) {
+    Contact {
+      if (role == null) role = Role.OTHER;
+      if (evidence != null) {
+        var uri = java.net.URI.create(evidence);
+        if (
+          !"https".equals(uri.getScheme()) ||
+          uri.getHost() == null ||
+          uri.getUserInfo() != null
+        ) throw new IllegalArgumentException();
+      }
+    }
+  }
 
   static final String OWN = "select id from companies where id=? and owner=?";
 
@@ -46,7 +73,7 @@ public class Contacts {
   public Object list(Principal p, @PathVariable UUID company) {
     if (db.queryForList(OWN, company, auth.owner(p)).isEmpty()) throw missing();
     return db.queryForList(
-      "select id,version,name,title,linkedin,email,source,verification,preference,blocked,notes from contacts where company in (" +
+      "select id,version,role,relevance,evidence,observed::text,provenance,name,title,linkedin,email,source,verification,preference,blocked,notes from contacts where company in (" +
         OWN +
         ") order by created_at",
       company,
@@ -62,8 +89,12 @@ public class Contacts {
   ) {
     return db
       .query(
-        "insert into contacts(name,title,linkedin,email,source,verification,preference,blocked,notes,company) select ?,?,?,?,?,?,?,?,?,id from companies where id=? and owner=? returning id",
+        "insert into contacts(role,relevance,evidence,observed,name,title,linkedin,email,source,verification,preference,blocked,notes,company) select ?,?,?,?,?,?,?,?,?,?,?,?,?,id from companies where id=? and owner=? returning id",
         (r, i) -> r.getObject(1, UUID.class),
+        c.role.name(),
+        c.relevance,
+        c.evidence,
+        c.observed,
         c.name,
         c.title,
         c.linkedin,
@@ -100,9 +131,13 @@ public class Contacts {
     );
     if (
       db.update(
-        "update contacts set version=version+1,name=?,title=?,linkedin=?,email=?,source=?,verification=?,preference=?,blocked=?,notes=? where id=? and company in (" +
+        "update contacts set version=version+1,role=?,relevance=?,evidence=?,observed=?,name=?,title=?,linkedin=?,email=?,source=?,verification=?,preference=?,blocked=?,notes=? where id=? and company in (" +
           OWN +
           ")",
+        c.role.name(),
+        c.relevance,
+        c.evidence,
+        c.observed,
         c.name,
         c.title,
         c.linkedin,

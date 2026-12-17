@@ -1,5 +1,9 @@
 # career-outreach
 
+## Sprint 04 · Stabilization
+
+Boot 4.2.0 migration, versioned suppression keys and operational security changes are recorded in [Sprint 04](docs/engineering/sprints/SPRINT_04.md). See the [security review](docs/engineering/SECURITY_REVIEW.md), [deployment runbook](docs/operations/DEPLOYMENT.md), and [backup/recovery](docs/operations/BACKUP_AND_RECOVERY.md). Local evaluation only; deployment remains NO-GO pending Linux/Docker and recovery gates.
+
 ## Sprint 02 · Opportunity tracking
 
 [Verification, migration notes and release gates](docs/engineering/sprints/SPRINT_02.md). Live discovery remains disabled. Save a company and choose **Add opportunity**, then **Save to pipeline**. For older Compose volumes, follow the upgrade instructions in the report before startup.
@@ -10,7 +14,7 @@ An invitation-only workspace for profiles, job preferences, company research and
 
 ### Windows setup
 
-Use Git, JDK 21, Node 26.13.1 LTS, Docker Desktop with Compose v2 and Linux containers. Maven 3.9.16 is bootstrapped by the checked-in wrapper. PostgreSQL 17.12 runs inside Compose. No system Maven, Gradle or psql required.
+Use Git, JDK 21, Node 26 LTS, Docker Desktop with Compose v2 and Linux containers. Maven 3.9.16 is bootstrapped by the checked-in wrapper. PostgreSQL 17.12 runs inside Compose. The migration runner uses a dedicated, non-superuser owner; the API has a separate restricted runtime login. No system Maven, Gradle or psql required.
 
 For missing dependencies, review the installers first. Run only the commands you need yourself in PowerShell. Docker Desktop may require Windows virtualization and WSL 2 enabled by your administrator. Start Desktop and wait for the Linux engine.
 
@@ -33,13 +37,24 @@ Use a fresh local .env once. Never replace the password for an existing volume w
 
 ```powershell
 if (Test-Path .env) { throw 'Keep the existing .env and skip initialization' }
-node -e "require('fs').writeFileSync('.env','DB_PASSWORD='+require('crypto').randomBytes(32).toString('hex')+'\nRUNTIME_PASSWORD='+require('crypto').randomBytes(32).toString('hex')+'\nSECURE_COOKIE=false\n',{flag:'wx'})"
+node -e "const c=require('crypto'),f=require('fs');const names=['DB_BOOTSTRAP_PASSWORD','MIGRATION_PASSWORD','RUNTIME_PASSWORD','SUPPRESSION_HMAC_KEY','ACCOUNT_RETIRE_KEY','BACKUP_ENCRYPTION_KEY'];const lines=names.map(n=>n+'='+c.randomBytes(32).toString('hex'));lines.push('SUPPRESSION_KEY_VERSION=1','ACCOUNT_RETIRE_KEY_VERSION=1','SECURE_COOKIE=false');f.writeFileSync('.env',lines.join('\n')+'\n',{flag:'wx',mode:0o600})"
 docker compose up --build -d
 docker compose ps
 curl.exe -fsS -o NUL http://127.0.0.1:3000/api/csrf
 ```
 
-Wait for the readiness command to succeed. Flyway applies versioned migrations on API startup. Add a new migration for each change. Use `docker compose restart api` to restart and `docker compose down` to stop while retaining the volume. Only the loopback web port is published. Keep Secure cookies enabled behind HTTPS outside local development.
+Wait for the readiness command to succeed. The one-shot `migrate` service applies versioned migrations and provisions versioned suppression/account-action keys before the API starts. The API process never receives `MIGRATION_PASSWORD` or `SUPPRESSION_HMAC_KEY`. Add a new migration for each schema change. Use `docker compose restart api` to restart and `docker compose down` to stop while retaining the volume. PostgreSQL has no published host port; the web port binds to loopback for local evaluation. Keep Secure cookies enabled behind HTTPS outside local development.
+
+### Existing Sprint 03 database volumes
+
+Back up the existing volume before changing Compose settings. Keep the old `DB_PASSWORD` entry in the existing `.env` during this one-time role migration. Add the five new secrets shown in the fresh setup above; do not replace the old owner password in place. Then start PostgreSQL and apply the role upgrade script once:
+
+```powershell
+docker compose up -d db
+docker compose exec -e PGPASSWORD="$env:DB_PASSWORD" db psql -h 127.0.0.1 -U career -d postgres -v ON_ERROR_STOP=1 -f /opt/career/upgrade-roles.sql
+```
+
+The script creates the bootstrap, migration and runtime logins, transfers existing schema ownership to `career_migrator`, and disables login for the former superuser `career`. Record the new bootstrap credential in the operator secret store before proceeding. Migrations V8–V11 upgrade the existing V7 schema. Do not delete old suppression rows during upgrade. The old name-only suppression fingerprint is retained but no longer matched because same-company name collisions can suppress unrelated people; email and profile suppression decisions are migrated to keyed fingerprints after key provisioning.
 
 ### Invite a user
 

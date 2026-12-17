@@ -9,11 +9,11 @@ const fs = require("fs"),
 const pw = require("crypto").randomBytes(32).toString("hex");
 db.connect()
   .then(async () => {
-    fs.writeFileSync("build/runtime-pw", pw, { flag: "wx" });
+    const exists=await db.query("select exists(select from pg_roles where rolname='career_runtime') as present");
+    fs.writeFileSync("build/runtime-pw", pw, { flag: "w", mode: 0o600 });
     await db.query(
-      "create role career_runtime login nosuperuser nocreatedb nocreaterole password '" +
-        pw +
-        "'",
+      (exists.rows[0].present ? "alter role" : "create role") +
+        " career_runtime login nosuperuser nocreatedb nocreaterole password '" + pw + "'",
     );
   })
   .catch(() => (process.exitCode = 1))
