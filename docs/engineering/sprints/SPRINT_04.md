@@ -2,7 +2,7 @@
 
 ## Decision
 
-**Local evaluation: CONDITIONAL GO. Private beta deployment: NO-GO.** The supported-framework migration, backend/PostgreSQL regression suite, frontend production build, frontend production dependency audit and local two-user browser workflow passed. Docker engine, Linux CI, Testcontainers, container scan, production ingress and backup/recovery operations could not be exercised in this environment. Policy drafts need human/legal review. No production readiness claim is made.
+**Local evaluation: CONDITIONAL GO. Private beta deployment: NO-GO.** The supported-framework migration, backend/PostgreSQL regression suite, frontend production build, frontend production dependency audit, local HTTPS/proxy test and backup crypto unit check passed. A previous two-user browser run passed its test body, but the final runner exit was not verified and its final rerun did not complete. Docker engine, Linux CI, Testcontainers, container scan, production ingress and backup/recovery operations could not be exercised in this environment. Policy drafts need human/legal review. No production readiness claim is made.
 
 No Monid or other external provider requests were made. No provider spend occurred ($0).
 
@@ -34,8 +34,8 @@ All previous API contracts are retained. New operator-only executable commands a
 | Category | Result | Evidence |
 |---|---|---|
 | Sprint 00 provider probe | PASS | Compiled `probe/Probe.java` and `ProbeTest.java` from source with Java 21 and verified `build/gson.jar`; 126 synthetic checks passed. No provider request |
-| Maven compile/package/JUnit | PASS | `mvn -f backend/pom.xml -s build/maven-settings.xml -B -ntp verify`; Java 21, PostgreSQL 17.12 local synthetic instance; 26 tests passed, zero failures/errors/skips |
-| PostgreSQL migrations | PASS locally through V11 | Flyway validated all 11 migrations and applied V11 against local PostgreSQL 17.12. This is direct PostgreSQL, not Testcontainers |
+| Maven compile/package/JUnit | PASS | `mvn -f backend/pom.xml -s build/maven-settings.xml -B -ntp verify`; Java 21, PostgreSQL 17.12 local synthetic instance; 27 tests passed, zero failures/errors/skips |
+| PostgreSQL migrations | PASS local V9-to-V11 upgrade | Flyway validated all 11 migrations and applied V10/V11 against local PostgreSQL 17.12. Fresh V1 and existing V7 Compose upgrades were not exercised. This is direct PostgreSQL, not Testcontainers |
 | Testcontainers | BLOCKED | Docker/compatible container engine unavailable; `TEST_DB_URL` supplied the local PostgreSQL instance |
 | Frontend lint/typecheck/build | PASS | `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` in `frontend`; Next.js production build completed |
 | Browser end-to-end | BLOCKED as a final clean run | A previous local Windows run emitted `✓ private workspaces survive API restart (45.1s)` and exercised two synthetic users, onboarding, company/contact, opportunity/application, outreach, export, activity, follow-up, reply, cross-user access and API restart. That runner was interrupted during teardown. The final rerun after adding health checks did not produce a final result and was stopped after persistent startup proxy failures. A run using bundled Chromium was blocked because its executable was absent. Not a container browser run |
@@ -99,7 +99,7 @@ For the earlier browser workflow, use the configured `LOCAL_JAR`, synthetic `car
 | Testcontainers | BLOCKED |
 | Cross-user authorization | PASS in JUnit; previous browser workflow assertions passed, final clean browser runner BLOCKED |
 | Restricted database privileges | PASS in local PostgreSQL tests; deployment provisioning blocked |
-| Migration upgrades | PASS fresh/local V11; existing V7-volume Docker upgrade blocked |
+| Migration upgrades | PASS local V9-to-V11; fresh V1 and existing V7-volume Docker upgrades BLOCKED |
 | HTTPS ingress | BLOCKED for deployment (local loopback HTTPS/proxy check passed; this Nginx sample was not run on a target ingress) |
 | Authentication throttling | PASS from Sprint 03 trusted-proxy tests; process-local limitation remains |
 | Account deletion | PASS functional prior tests; backup reconciliation remains blocked |
