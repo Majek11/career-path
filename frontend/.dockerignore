@@ -1,0 +1,5 @@
+*
+!package*.json
+!app/**
+!next.config.mjs
+!tsconfig.json

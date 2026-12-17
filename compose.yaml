@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:17.12
+    environment:
+      POSTGRES_DB: career
+      POSTGRES_USER: career
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      RUNTIME_PASSWORD: ${RUNTIME_PASSWORD:?Set RUNTIME_PASSWORD}
+    command: ["postgres","-c","log_error_verbosity=terse","-c","log_min_error_statement=panic"]
+    volumes:
+      - ./scripts/runtime.sql:/docker-entrypoint-initdb.d/01-runtime.sql:ro
+      - career:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U career"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/career
+      DB_USER: career_runtime
+      DB_PASSWORD: ${RUNTIME_PASSWORD:?Set RUNTIME_PASSWORD}
+      MIGRATION_USER: career
+      MIGRATION_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      SECURE_COOKIE: ${SECURE_COOKIE:-true}
+  web:
+    build: ./frontend
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:3000:3000"
+volumes:
+  career:
