@@ -70,17 +70,18 @@ class V7MigrationUpgradeTest {
       }
 
       var roleUpgrade = pg.execInContainer(
-        "psql",
-        "-v",
-        "ON_ERROR_STOP=1",
-        "-U",
-        "career",
-        "-d",
-        "career",
-        "-f",
-        "/tmp/upgrade-roles.sql"
+        "sh",
+        "-c",
+        "export MIGRATION_PASSWORD=synthetic-migration-password " +
+          "RUNTIME_PASSWORD=synthetic-runtime-password " +
+          "DB_BOOTSTRAP_PASSWORD=synthetic-bootstrap-password; " +
+          "exec psql -v ON_ERROR_STOP=1 -U career -d career -f /tmp/upgrade-roles.sql"
       );
-      assertEquals(0, roleUpgrade.getExitCode(), "existing-volume role conversion script must succeed");
+      assertEquals(
+        0,
+        roleUpgrade.getExitCode(),
+        "existing-volume role conversion script must succeed: " + roleUpgrade.getStderr()
+      );
 
       var current = Flyway.configure()
         .dataSource(pg.getJdbcUrl(), "career_migrator", "synthetic-migration-password")
