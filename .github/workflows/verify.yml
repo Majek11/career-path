@@ -2,14 +2,20 @@ name: Verify
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   workspace:
+    name: Build, test, and scan
     # Playwright 1.59.1 does not yet provide browser dependencies for Ubuntu 26.04.
     # Pin the hosted image so its browser/runtime compatibility is reproducible.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
