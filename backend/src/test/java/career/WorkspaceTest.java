@@ -46,7 +46,8 @@ class WorkspaceTest {
     if (System.getenv("TEST_DB_URL") != null) {
       r.add("spring.datasource.url", () -> System.getenv("TEST_DB_URL"));
     } else {
-      var pg = new PostgreSQLContainer<>("postgres:17.12");
+      var pg = new PostgreSQLContainer<>("postgres:17.12")
+        .withInitScript("test-roles.sql");
       pg.start();
       r.add("spring.datasource.url", pg::getJdbcUrl);
       r.add("spring.datasource.username", pg::getUsername);

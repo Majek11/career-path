@@ -76,4 +76,4 @@ The database ledger is append-only within a database, but a restore from a backu
 
 ## Hosted CI and remaining action
 
-The approved `origin` URL is reachable and had no refs before the authorized push. The current host lacks Docker and `gh`, but the configured GitHub App can inspect Actions after push. Hosted Linux CI is therefore not an environmental prerequisite; it is pending publication of the reviewed commit. A failed workflow must be inspected and corrected on this branch before reporting closure. No deployment is authorized.
+Commit `c8fe468` was pushed to the operator-approved `sprint-04-stabilization` branch and GitHub confirmed the exact SHA. The first hosted Ubuntu run (`Verify`, run 1) failed during the PostgreSQL Testcontainers suite: its test database did not create `career_runtime` before Flyway applied V8. V8 expects the restricted runtime role to be provisioned before migrations, as the Compose database init script does. The Testcontainers fixture has now been updated to run a synthetic role bootstrap SQL script before Spring starts. A second hosted run is pending the follow-up push. No deployment is authorized.
