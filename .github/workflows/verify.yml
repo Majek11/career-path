@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Sprint 00 offline
         run: |
-          curl -fsSLo gson.jar https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 60 --output gson.jar https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar
           echo '57928d6e5a6edeb2abd3770a8f95ba44dce45f3b23b7a9dc2b309c581552a78b  gson.jar' | sha256sum -c -
           javac -cp gson.jar -d build probe/*.java
           java -cp build:gson.jar ProbeTest
