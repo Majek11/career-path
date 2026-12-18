@@ -43,7 +43,7 @@ services:
       DB_PASSWORD: ${RUNTIME_PASSWORD:?Set RUNTIME_PASSWORD}
       ACCOUNT_RETIRE_KEY: ${ACCOUNT_RETIRE_KEY:?Set ACCOUNT_RETIRE_KEY}
       ACCOUNT_RETIRE_KEY_VERSION: ${ACCOUNT_RETIRE_KEY_VERSION:-1}
-      TRUSTED_PROXY: ${CAREER_TRUSTED_PROXY:-172.28.0.3}
+      TRUSTED_PROXY: ${CAREER_TRUSTED_PROXY:-172.28.0.10}
       SECURE_COOKIE: ${SECURE_COOKIE:-true}
     healthcheck:
       test: ["CMD", "java", "-jar", "/app/app.jar", "healthcheck"]
@@ -58,7 +58,7 @@ services:
         condition: service_healthy
     networks:
       default:
-        ipv4_address: ${CAREER_WEB_IP:-172.28.0.3}
+        ipv4_address: ${CAREER_WEB_IP:-172.28.0.10}
     ports:
       - "127.0.0.1:3000:3000"
     healthcheck:
