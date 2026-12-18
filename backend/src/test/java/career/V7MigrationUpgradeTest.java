@@ -80,7 +80,8 @@ class V7MigrationUpgradeTest {
       assertEquals(
         0,
         roleUpgrade.getExitCode(),
-        "existing-volume role conversion script must succeed: " + roleUpgrade.getStderr()
+        "existing-volume role conversion script must succeed: stdout=" +
+          roleUpgrade.getStdout() + "; stderr=" + roleUpgrade.getStderr()
       );
 
       var current = Flyway.configure()

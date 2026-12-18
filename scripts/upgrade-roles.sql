@@ -88,5 +88,6 @@ alter database career owner to career_migrator;
 revoke create on schema public from public;
 \setenv PGPASSWORD :bootstrap_password
 \connect career postgres 127.0.0.1 5432
+select current_user,session_user,rolsuper from pg_roles where rolname=current_user;
 alter role career nosuperuser nocreatedb nocreaterole nologin;
 \unsetenv PGPASSWORD
