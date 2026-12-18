@@ -64,5 +64,50 @@ jobs:
           echo SECURE_COOKIE=false >> .env
           docker compose up -d --build
           cd frontend && npm run e2e
+      - name: Database restart and volume persistence
+        env:
+          CAREER_NETWORK_SUBNET: 172.29.250.0/24
+          CAREER_WEB_IP: 172.29.250.10
+          CAREER_TRUSTED_PROXY: 172.29.250.10
+        run: |
+          set -euo pipefail
+          snapshot() {
+            docker compose exec -T db sh -ec '
+              export PGPASSWORD="$POSTGRES_PASSWORD"
+              psql --no-psqlrc --tuples-only --no-align -U postgres -d career -c "
+                select '\''schema'\'', coalesce((select version from public.flyway_schema_history where success order by installed_rank desc limit 1), '\''0'\'')
+                union all select '\''accounts'\'', count(*)::text from public.accounts
+                union all select '\''profiles'\'', count(*)::text from public.profiles
+                union all select '\''employment'\'', count(*)::text from public.employment
+                union all select '\''preferences'\'', count(*)::text from public.preferences
+                union all select '\''companies'\'', count(*)::text from public.companies
+                union all select '\''contacts'\'', count(*)::text from public.contacts
+                union all select '\''opportunities'\'', count(*)::text from public.opportunities
+                union all select '\''applications'\'', count(*)::text from public.applications
+                union all select '\''application_contacts'\'', count(*)::text from public.application_contacts
+                union all select '\''transitions'\'', count(*)::text from public.transitions
+                union all select '\''conversations'\'', count(*)::text from public.conversations
+                union all select '\''outreach_history'\'', count(*)::text from public.outreach_history
+                union all select '\''suppression'\'', count(*)::text from public.suppression
+                union all select '\''account_deletion_ledger'\'', count(*)::text from public.account_deletion_ledger
+                order by 1"
+            '
+          }
+          snapshot > "$RUNNER_TEMP/career-before-restart.txt"
+          docker compose restart db
+          for _ in $(seq 1 60); do
+            if docker compose exec -T db pg_isready -U postgres -d career >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker compose exec -T db pg_isready -U postgres -d career
+          docker compose restart api web
+          for _ in $(seq 1 60); do
+            if docker compose exec -T api java -jar /app/app.jar healthcheck >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker compose exec -T api java -jar /app/app.jar healthcheck
+          docker compose exec -T web node -e "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+          snapshot > "$RUNNER_TEMP/career-after-restart.txt"
+          diff -u "$RUNNER_TEMP/career-before-restart.txt" "$RUNNER_TEMP/career-after-restart.txt"
       - if: always() && hashFiles('.env') != ''
         run: docker compose down
