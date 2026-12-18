@@ -46,10 +46,9 @@ jobs:
       - name: Frontend production build
         working-directory: frontend
         run: npm run build
-      - name: Install Playwright Chromium
-        working-directory: frontend
-        run: npx playwright install chromium
       - name: Browser and restart
+        env:
+          CHROME_CHANNEL: chrome
         run: |
           echo "DB_BOOTSTRAP_PASSWORD=$(openssl rand -hex 32)" > .env
           echo "MIGRATION_PASSWORD=$(openssl rand -hex 32)" >> .env
