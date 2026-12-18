@@ -87,12 +87,14 @@ class V7MigrationUpgradeTest {
         "sh",
         "-c",
         "PGPASSWORD=synthetic-bootstrap-password psql -h 127.0.0.1 -v ON_ERROR_STOP=1 " +
-          "-U postgres -d career -c 'alter role career nosuperuser nocreatedb nocreaterole nologin'"
+          "-U postgres -d career -c 'select current_user,session_user,rolsuper from pg_roles where rolname=current_user' " +
+          "-c 'alter role career nosuperuser nocreatedb nocreaterole nologin'"
       );
       assertEquals(
         0,
         demoteLegacyOwner.getExitCode(),
-        "separate bootstrap connection must demote the legacy owner: " + demoteLegacyOwner.getStderr()
+        "separate bootstrap connection must demote the legacy owner: stdout=" +
+          demoteLegacyOwner.getStdout() + "; stderr=" + demoteLegacyOwner.getStderr()
       );
 
       var current = Flyway.configure()
