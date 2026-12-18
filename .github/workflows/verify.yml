@@ -9,17 +9,24 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version-file: frontend/.nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Audit GitHub Actions dependencies and workflows
+        uses: zizmorcore/zizmor-action@85b2b9fb8e3325e7a23d7d0a9d7ba5ae0f999e3e # v0.7.1
+        with:
+          advanced-security: false
+          annotations: true
+          version: '1.31.1'
+          persona: auditor
       - name: Sprint 00 offline
         run: |
           curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 2 --max-time 60 --output gson.jar https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar
@@ -36,7 +43,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Audit JavaScript dependencies
         working-directory: frontend
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --audit-level=high
       - name: Frontend lint
         working-directory: frontend
         run: npm run lint
@@ -46,9 +53,8 @@ jobs:
       - name: Frontend production build
         working-directory: frontend
         run: npm run build
-      - name: Browser and restart
+      - name: Prepare synthetic Compose secrets
         env:
-          CHROME_CHANNEL: chrome
           CAREER_NETWORK_SUBNET: 172.29.250.0/24
           CAREER_WEB_IP: 172.29.250.10
           CAREER_TRUSTED_PROXY: 172.29.250.10
@@ -62,7 +68,36 @@ jobs:
           echo "BACKUP_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env
           echo "ACCOUNT_RETIRE_KEY_VERSION=1" >> .env
           echo SECURE_COOKIE=false >> .env
-          docker compose up -d --build
+      - name: Build Docker images
+        env:
+          CAREER_NETWORK_SUBNET: 172.29.250.0/24
+          CAREER_WEB_IP: 172.29.250.10
+          CAREER_TRUSTED_PROXY: 172.29.250.10
+        run: docker compose build
+      - name: Scan API and migration image
+        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        with:
+          image: career-path-api:latest
+          grype-version: v0.122.1
+          output-format: table
+          severity-cutoff: high
+          fail-build: true
+      - name: Scan frontend image
+        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        with:
+          image: career-path-web:latest
+          grype-version: v0.122.1
+          output-format: table
+          severity-cutoff: high
+          fail-build: true
+      - name: Browser and restart
+        env:
+          CHROME_CHANNEL: chrome
+          CAREER_NETWORK_SUBNET: 172.29.250.0/24
+          CAREER_WEB_IP: 172.29.250.10
+          CAREER_TRUSTED_PROXY: 172.29.250.10
+        run: |
+          docker compose up -d
           cd frontend && npm run e2e
       - name: Database restart and volume persistence
         env:

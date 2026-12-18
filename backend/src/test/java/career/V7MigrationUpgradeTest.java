@@ -6,11 +6,14 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.utility.MountableFile;
 
 class V7MigrationUpgradeTest {
 
@@ -25,36 +28,29 @@ class V7MigrationUpgradeTest {
       "No Docker engine is available for the V7-to-current migration drill"
     );
 
+    Path upgradeScript = Path.of(System.getProperty("user.dir"), "scripts", "upgrade-roles.sql");
+    if (!Files.isRegularFile(upgradeScript)) {
+      upgradeScript = Path.of(System.getProperty("user.dir"), "..", "scripts", "upgrade-roles.sql").normalize();
+    }
+    assertTrue(Files.isRegularFile(upgradeScript), "the existing-volume role upgrade script must be present");
+
     try (
       var pg = new PostgreSQLContainer<>("postgres:17.12")
         .withDatabaseName("career")
-        .withUsername("career_bootstrap")
+        .withUsername("career")
         .withPassword("synthetic-bootstrap-password")
+        .withEnv("DB_BOOTSTRAP_PASSWORD", "synthetic-bootstrap-password")
+        .withEnv("MIGRATION_PASSWORD", "synthetic-migration-password")
+        .withEnv("RUNTIME_PASSWORD", "synthetic-runtime-password")
+        .withCopyFileToContainer(
+          MountableFile.forHostPath(upgradeScript.toAbsolutePath().toString()),
+          "/tmp/upgrade-roles.sql"
+        )
     ) {
       pg.start();
-      try (
-        var admin = DriverManager.getConnection(
-          pg.getJdbcUrl(),
-          pg.getUsername(),
-          pg.getPassword()
-        );
-        Statement statement = admin.createStatement()
-      ) {
-        statement.execute(
-          "create role career_migrator login nosuperuser nocreatedb nocreaterole password 'synthetic-migration-password'"
-        );
-        statement.execute(
-          "create role career_runtime login nosuperuser nocreatedb nocreaterole password 'synthetic-runtime-password'"
-        );
-        statement.execute("alter database career owner to career_migrator");
-        statement.execute("revoke create on schema public from public");
-        statement.execute(
-          "grant connect on database career to career_migrator,career_runtime"
-        );
-      }
 
       var v7 = Flyway.configure()
-        .dataSource(pg.getJdbcUrl(), "career_migrator", "synthetic-migration-password")
+        .dataSource(pg.getJdbcUrl(), "career", pg.getPassword())
         .target(MigrationVersion.fromVersion("7"))
         .load();
       v7.migrate();
@@ -63,8 +59,8 @@ class V7MigrationUpgradeTest {
       try (
         var connection = DriverManager.getConnection(
           pg.getJdbcUrl(),
-          "career_migrator",
-          "synthetic-migration-password"
+          "career",
+          pg.getPassword()
         );
         var statement = connection.createStatement()
       ) {
@@ -72,6 +68,19 @@ class V7MigrationUpgradeTest {
           "insert into accounts(email,password_hash) values ('sprint04-upgrade@example.com','synthetic-fixture-only')"
         );
       }
+
+      var roleUpgrade = pg.execInContainer(
+        "psql",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-U",
+        "career",
+        "-d",
+        "career",
+        "-f",
+        "/tmp/upgrade-roles.sql"
+      );
+      assertEquals(0, roleUpgrade.getExitCode(), "existing-volume role conversion script must succeed");
 
       var current = Flyway.configure()
         .dataSource(pg.getJdbcUrl(), "career_migrator", "synthetic-migration-password")
