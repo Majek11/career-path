@@ -85,5 +85,7 @@ begin
 end
 $ownership$;
 alter database career owner to career_migrator;
-alter role career nosuperuser nocreatedb nocreaterole nologin;
 revoke create on schema public from public;
+set session authorization postgres;
+alter role career nosuperuser nocreatedb nocreaterole nologin;
+reset session authorization;
