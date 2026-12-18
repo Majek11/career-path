@@ -49,6 +49,9 @@ jobs:
       - name: Browser and restart
         env:
           CHROME_CHANNEL: chrome
+          CAREER_NETWORK_SUBNET: 172.29.250.0/24
+          CAREER_WEB_IP: 172.29.250.3
+          CAREER_TRUSTED_PROXY: 172.29.250.3
         run: |
           echo "DB_BOOTSTRAP_PASSWORD=$(openssl rand -hex 32)" > .env
           echo "MIGRATION_PASSWORD=$(openssl rand -hex 32)" >> .env
