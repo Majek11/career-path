@@ -5,14 +5,93 @@ import { once } from "node:events";
 import path from "node:path";
 const local = process.env.LOCAL_JAR;
 const baseURL = process.env.E2E_BASE_URL || `http://127.0.0.1:${process.env.E2E_PORT || "3000"}`;
+const apiPort = Number(process.env.E2E_API_PORT || "8080");
 let service: ChildProcess | undefined;
+let frontend: ChildProcess | undefined;
+let serviceError: Error | undefined;
+let frontendError: Error | undefined;
+async function stopChild(child: ChildProcess | undefined) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = once(child, "exit");
+  child.kill();
+  const stopped = await Promise.race([
+    exited.then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000)),
+  ]);
+  if (!stopped && child.pid) {
+    if (process.platform === "win32") {
+      try {
+        execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
+          stdio: "ignore",
+        });
+      } catch {
+        // The process may have exited between the timeout and taskkill.
+      }
+    } else child.kill("SIGKILL");
+    const terminated = await Promise.race([
+      exited.then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000)),
+    ]);
+    if (!terminated) throw new Error("Spawned local API process did not terminate");
+  }
+}
+async function stopLocalApi() {
+  const child = service;
+  service = undefined;
+  await stopChild(child);
+}
+async function stopLocalFrontend() {
+  const child = frontend;
+  frontend = undefined;
+  await stopChild(child);
+}
 async function ready() {
-  if (local)
-    service = spawn(
-      path.join(process.env.JAVA_HOME!, "bin", "java"),
-      ["-jar", local, "--server.address=127.0.0.1"],
-      { stdio: "ignore" },
-    );
+  if (local) {
+    if (!service) {
+      service = spawn(
+        path.join(process.env.JAVA_HOME!, "bin", "java"),
+        ["-jar", local, "--server.address=127.0.0.1", `--server.port=${apiPort}`],
+        { stdio: "ignore" },
+      );
+      serviceError = undefined;
+      service.once("error", (error) => (serviceError = error));
+    }
+    await expect
+      .poll(
+        async () => {
+          if (serviceError || service?.exitCode !== null) return 0;
+          return fetch(`http://127.0.0.1:${apiPort}/actuator/health/readiness`, {
+            signal: AbortSignal.timeout(1500),
+          })
+            .then((r) => r.status)
+            .catch(() => 0);
+        },
+        { timeout: 60000, message: "local API and database readiness" },
+      )
+      .toBe(200);
+    if (serviceError) throw serviceError;
+    if (!frontend) {
+      frontend = spawn(
+        process.execPath,
+        [path.resolve("node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(process.env.E2E_PORT || "3000")],
+        { cwd: process.cwd(), stdio: "ignore" },
+      );
+      frontendError = undefined;
+      frontend.once("error", (error) => (frontendError = error));
+      await expect
+        .poll(
+          async () => {
+            if (frontendError || frontend?.exitCode !== null) return 0;
+            return fetch(baseURL, { signal: AbortSignal.timeout(1500) })
+              .then((r) => r.status)
+              .catch(() => 0);
+          },
+          { timeout: 60000, message: "local Next.js startup" },
+        )
+        .toBe(200);
+      if (frontendError) throw frontendError;
+    }
+  }
   await expect
     .poll(
       async () =>
@@ -24,11 +103,8 @@ async function ready() {
     .toBe(200);
 }
 test.afterAll(async () => {
-  if (service && service.exitCode === null) {
-    const ended = once(service, "exit");
-    service.kill();
-    await ended;
-  }
+  await stopLocalFrontend();
+  await stopLocalApi();
 });
 const pass = "sample-pass-012345";
 async function join(p: Page) {
@@ -190,9 +266,7 @@ test("private workspaces survive API restart", async ({ page, browser }) => {
   ).toBeVisible();
   await other.close();
   if (service) {
-    const ended = once(service, "exit");
-    service.kill();
-    await ended;
+    await stopLocalApi();
   } else execFileSync("docker", ["compose", "restart", "api"], { cwd: ".." });
   await ready();
   await page.goto("/login");

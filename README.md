@@ -85,7 +85,21 @@ docker compose down
 Remove-Item Env:COMPOSE_PROJECT_NAME
 ```
 
-For an IDE workflow, set DB_URL (JDBC), DB_PASSWORD and SECURE_COOKIE=false for a local PostgreSQL database owned by career. Run `./mvnw spring-boot:run` under backend and `npm run dev` under frontend. The frontend proxies /api to 127.0.0.1:8080 by default. Keep local development servers on trusted networks.
+For an IDE workflow, run the backend with explicit process environment variables; Compose's `.env` file is not automatically loaded by Maven. Use a local PostgreSQL instance with the restricted `career_runtime` login and provisioned security keys. In PowerShell, for example:
+
+```powershell
+$env:DB_URL='jdbc:postgresql://127.0.0.1:5432/career'
+$env:DB_USER='career_runtime'
+$env:DB_PASSWORD='<runtime password>'
+$env:ACCOUNT_RETIRE_KEY='<provisioned hex key>'
+$env:ACCOUNT_RETIRE_KEY_VERSION='1'
+$env:SECURE_COOKIE='false' # loopback development only
+Push-Location backend
+.\mvnw.cmd spring-boot:run
+Pop-Location
+```
+
+Set these values from a trusted secret store rather than committing them. The backend requires `DB_URL` and `DB_PASSWORD` because its restricted-role and key readiness preflight runs before Spring resolves application properties. Then run `npm run dev` under `frontend`; it proxies `/api` to `127.0.0.1:8080` by default. Keep local development servers on trusted networks.
 
 ## Sprint 00 archive
 

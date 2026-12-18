@@ -49,3 +49,6 @@ frontend/next-env.d.ts
 *credential*
 .env*
 !/.env.example
+!/backend/src/main/resources/db/migration/V8__secret_keyrings.sql
+!/ops/
+!/ops/nginx-private-beta.conf

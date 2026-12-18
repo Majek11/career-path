@@ -19,11 +19,13 @@ public class Application {
       if(response.statusCode()!=200) System.exit(1);
       return;
     }
-    String url = System.getenv("DB_URL");
     if(args.length>0 && (args[0].equals("export-deletions") || args[0].equals("reconcile-deletions"))) {
       DeletionLedger.run(args);
       return;
     }
+    // The startup preflight uses DriverManager before Spring can resolve application.properties.
+    // Require the same explicit URL here so misconfiguration fails with an actionable message.
+    String url = required("DB_URL");
     if (java.util.Arrays.equals(args, new String[] { "migrate" })) {
       String migrator = required("MIGRATION_USER");
       String password = required("MIGRATION_PASSWORD");
@@ -73,11 +75,12 @@ public class Application {
     ) throw new IllegalStateException(
       "Remove migration settings before serving"
     );
+    String dbPassword = required("DB_PASSWORD");
     try (
       var connection = java.sql.DriverManager.getConnection(
         url,
         System.getenv().getOrDefault("DB_USER", "career_runtime"),
-        System.getenv("DB_PASSWORD")
+        dbPassword
       );
       var stmt = connection.createStatement();
       var result = stmt.executeQuery(
@@ -105,7 +108,7 @@ public class Application {
 
   private static String required(String name) {
     String value=System.getenv(name);
-    if(value==null || value.isBlank()) throw new IllegalStateException("Missing required migration setting");
+    if(value==null || value.isBlank()) throw new IllegalStateException("Missing required setting: " + name);
     return value;
   }
 

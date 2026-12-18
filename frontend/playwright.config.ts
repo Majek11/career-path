@@ -10,11 +10,7 @@ export default defineConfig({
     baseURL,
     launchOptions: { channel: process.env.CHROME_CHANNEL },
   },
-  webServer: process.env.LOCAL_JAR
-    ? {
-        command: `npm run start -- -H 127.0.0.1 -p ${port}`,
-        url: baseURL,
-        reuseExistingServer: false,
-      }
-    : undefined,
+  // The local test starts Next.js as a directly owned child process so teardown
+  // can reap it on Windows. Compose owns the server in CI.
+  webServer: undefined,
 });
