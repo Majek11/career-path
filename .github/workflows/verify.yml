@@ -31,14 +31,24 @@ jobs:
         run: node scripts/audit-runtime.mjs
       - name: Backup encryption checks
         run: node --test scripts/backup-crypto.test.mjs
-      - working-directory: frontend
-        run: |
-          npm ci
-          npm audit --omit=dev --audit-level=high
-          npm run lint
-          npm run typecheck
-          npm run build
-          npx playwright install --with-deps chromium
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Audit JavaScript dependencies
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+      - name: Frontend lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Frontend type check
+        working-directory: frontend
+        run: npm run typecheck
+      - name: Frontend production build
+        working-directory: frontend
+        run: npm run build
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install chromium
       - name: Browser and restart
         run: |
           echo "DB_BOOTSTRAP_PASSWORD=$(openssl rand -hex 32)" > .env
