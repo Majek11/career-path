@@ -86,7 +86,3 @@ end
 $ownership$;
 alter database career owner to career_migrator;
 revoke create on schema public from public;
-\setenv PGPASSWORD :bootstrap_password
-\connect career postgres
-alter role career nosuperuser nocreatedb nocreaterole nologin;
-\unsetenv PGPASSWORD

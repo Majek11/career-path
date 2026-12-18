@@ -52,9 +52,10 @@ Back up the existing volume before changing Compose settings. Keep the old `DB_P
 ```powershell
 docker compose up -d db
 docker compose exec -e PGPASSWORD="$env:DB_PASSWORD" db psql -h 127.0.0.1 -U career -d postgres -v ON_ERROR_STOP=1 -f /opt/career/upgrade-roles.sql
+docker compose exec -e PGPASSWORD="$env:DB_BOOTSTRAP_PASSWORD" db psql -h 127.0.0.1 -U postgres -d career -v ON_ERROR_STOP=1 -c "ALTER ROLE career NOSUPERUSER NOCREATEDB NOCREATEROLE NOLOGIN"
 ```
 
-The script creates the bootstrap, migration and runtime logins, transfers existing schema ownership to `career_migrator`, and disables login for the former superuser `career`. Record the new bootstrap credential in the operator secret store before proceeding. Migrations V8–V11 upgrade the existing V7 schema. Do not delete old suppression rows during upgrade. The old name-only suppression fingerprint is retained but no longer matched because same-company name collisions can suppress unrelated people; email and profile suppression decisions are migrated to keyed fingerprints after key provisioning.
+The role-upgrade script creates the bootstrap, migration and runtime logins and transfers application schema ownership to `career_migrator`, excluding extension-managed objects. The separate bootstrap connection then demotes and disables login for the former superuser `career`. Run both commands successfully before restarting the application. Record the new bootstrap credential in the operator secret store before proceeding. Migrations V8–V11 upgrade the existing V7 schema. Do not delete old suppression rows during upgrade. The old name-only suppression fingerprint is retained but no longer matched because same-company name collisions can suppress unrelated people; email and profile suppression decisions are migrated to keyed fingerprints after key provisioning.
 
 ### Invite a user
 

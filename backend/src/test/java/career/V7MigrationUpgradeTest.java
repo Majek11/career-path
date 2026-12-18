@@ -83,6 +83,17 @@ class V7MigrationUpgradeTest {
         "existing-volume role conversion script must succeed: stdout=" +
           roleUpgrade.getStdout() + "; stderr=" + roleUpgrade.getStderr()
       );
+      var demoteLegacyOwner = pg.execInContainer(
+        "sh",
+        "-c",
+        "PGPASSWORD=synthetic-bootstrap-password psql -h 127.0.0.1 -v ON_ERROR_STOP=1 " +
+          "-U postgres -d career -c 'alter role career nosuperuser nocreatedb nocreaterole nologin'"
+      );
+      assertEquals(
+        0,
+        demoteLegacyOwner.getExitCode(),
+        "separate bootstrap connection must demote the legacy owner: " + demoteLegacyOwner.getStderr()
+      );
 
       var current = Flyway.configure()
         .dataSource(pg.getJdbcUrl(), "career_migrator", "synthetic-migration-password")
